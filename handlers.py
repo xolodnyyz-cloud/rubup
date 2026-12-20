@@ -639,7 +639,7 @@ async def process_description(message: Message, state: FSMContext):
     )
 
     # ЗАМЕНИ НА РЕАЛЬНЫЙ USERNAME СВОЕГО БОТА
-    bot_username = "rubup_bot"
+    bot_username = "@RubUP0tc_bot"
     deal_link = f"https://t.me/{bot_username}?start=deal_{deal_id}"
 
     if method == "stars":
