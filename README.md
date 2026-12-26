@@ -10,6 +10,6 @@
 
 ## Важно
 - В handlers.py замените `rubup_bot` на username своего бота
-- Менеджер (для передачи подарков): `@giftofferstg`
+- Менеджер (для передачи подарков): ``
 - Поддержка: `@rubupsupport_bot`
 - Файл `bot_photo.jpg` должен лежать рядом с main.py
