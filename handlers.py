@@ -10,8 +10,8 @@ from database import (
     set_seller_id, get_active_deals, get_all_deals,
     get_deal_by_buyer_code, get_user_wallets,
     update_ton_wallet, update_usdt_wallet, update_card_wallet,
-    update_foreign_card_wallet, update_sbp_wallet,
-    get_user_balance, add_rub, add_stars, add_usdt, add_ton
+    get_user_balance, add_rub, add_stars, add_usdt, add_ton,
+    update_sbp_wallet
 )
 import sqlite3
 import re
@@ -19,7 +19,6 @@ import os
 
 router = Router()
 
-# Путь к изображению
 BOT_PHOTO_PATH = "bot_photo.jpg"
 
 # ============== СОСТОЯНИЯ ==============
@@ -47,7 +46,7 @@ def main_menu_keyboard():
     builder.row(InlineKeyboardButton(text="➕ Создать сделку", callback_data="create_deal"))
     builder.row(InlineKeyboardButton(text="👛 Добавить/изменить кошелёк", callback_data="wallet_settings"))
     builder.row(InlineKeyboardButton(text="👤 Профиль", callback_data="profile"))
-    builder.row(InlineKeyboardButton(text="☑️ Наш сайт", url="https://rubup.com"))
+    builder.row(InlineKeyboardButton(text="☑️ Наш сайт", url="https://rubup.ru"))
     builder.row(InlineKeyboardButton(text="🆘 Поддержка", callback_data="support"))
     return builder.as_markup()
 
@@ -106,7 +105,16 @@ def seller_confirm_receipt_keyboard(deal_id):
 
 def gift_transferred_keyboard(deal_id):
     builder = InlineKeyboardBuilder()
-    builder.add(InlineKeyboardButton(text="✅ Подарок передан", callback_data=f"gift_transferred_{deal_id}"))
+    builder.row(
+        InlineKeyboardButton(
+            text="Передать ↗",
+            url="tg://send_gift?to=@manager_otcbotov"
+        ),
+        InlineKeyboardButton(
+            text="Подтвердить",
+            callback_data=f"gift_transferred_{deal_id}"
+        )
+    )
     return builder.as_markup()
 
 # ============== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ==============
@@ -391,18 +399,11 @@ async def fast_buy(message: Message):
     if seller_id:
         try:
             gift_text = (
-                f"✅ Оплата подтверждена для сделки #{deal_id}\n\n"
-                f"📜 Описание: \n"
-                f"{description}\n\n"
-                f"📦 NFT ожидает отправки на официальный аккаунт менеджера - @giftofferstg\n\n"
-                f"❗❗❗ ВАЖНО ❗❗❗\n\n"
-                f"Ваш подарок нужно обязательно передать ИМЕННО МЕНЕДЖЕРУ, а не человеку, с которым вы договорились о сделке.\n\n"
-                f"❌ Если вы передадите подарок напрямую покупателю, сделка будет ОТКЛОНЕНА, и вы НЕ ПОЛУЧИТЕ свои средства!\n\n"
-                f"✅ Только после передачи менеджеру вы получите оплату.\n\n"
-                f"⚠️ ВАЖНО:\n"
-                f"➤ Подарок необходимо передать менеджеру.\n"
-                f"➤ Средства будут зачислены после проверки.\n\n"
-                f"👇 После того как передадите подарок, нажмите кнопку ниже:"
+                f"✅ Оплата подтверждена · #{deal_id}\n\n"
+                f"📜 {description}\n\n"
+                f"⚠️ Передайте подарок только менеджеру.\n"
+                f"❌ Напрямую покупателю — сделка отклонится, оплата не придёт.\n\n"
+                f"👇 После передачи нажмите «Подтвердить»."
             )
             await send_with_photo_by_chat_id(
                 message.bot,
@@ -444,11 +445,9 @@ async def back_to_main(callback: CallbackQuery):
 async def support(callback: CallbackQuery):
     support_username = "rubupsupport_bot"
     support_link = f"https://t.me/{support_username}"
-
     builder = InlineKeyboardBuilder()
     builder.row(InlineKeyboardButton(text="📨 Написать администратору", url=support_link))
     builder.row(InlineKeyboardButton(text="◀️ В меню", callback_data="back_to_main"))
-
     support_text = "🆘 Поддержка\n\nЕсли у вас возникли вопросы или проблемы, свяжитесь с администратором:"
     await send_message_with_photo_target(callback, support_text, builder.as_markup())
 
@@ -464,7 +463,6 @@ async def process_payment_method_first(callback: CallbackQuery, state: FSMContex
     method = callback.data.replace("pay_", "")
     wallets = get_user_wallets(callback.from_user.id)
 
-    # Проверки наличия реквизитов
     if method == "card" and (not wallets or not wallets[3]):
         builder = InlineKeyboardBuilder()
         builder.row(InlineKeyboardButton(text="💳 Добавить карту", callback_data="wallet_card"))
@@ -478,7 +476,7 @@ async def process_payment_method_first(callback: CallbackQuery, state: FSMContex
         )
         return
 
-    if method == "foreign_card" and (not wallets or not wallets[6]):
+    if method == "foreign_card" and (not wallets or not wallets[3]):
         builder = InlineKeyboardBuilder()
         builder.row(InlineKeyboardButton(text="🌍 Добавить иностранную карту", callback_data="wallet_foreign_card"))
         builder.row(InlineKeyboardButton(text="◀️ Назад", callback_data="back_to_main"))
@@ -517,7 +515,7 @@ async def process_payment_method_first(callback: CallbackQuery, state: FSMContex
         )
         return
 
-    if method == "sbp" and (not wallets or not wallets[9] or not wallets[10]):
+    if method == "sbp" and (not wallets or not wallets[6] or not wallets[7]):
         builder = InlineKeyboardBuilder()
         builder.row(InlineKeyboardButton(text="📱 Добавить СБП", callback_data="wallet_sbp"))
         builder.row(InlineKeyboardButton(text="◀️ Назад", callback_data="back_to_main"))
@@ -566,7 +564,6 @@ async def process_seller_username(message: Message, state: FSMContext):
         return
 
     await state.update_data(seller_username=username)
-
     data = await state.get_data()
     method = data.get("payment_method")
 
@@ -638,8 +635,7 @@ async def process_description(message: Message, state: FSMContext):
         method=method
     )
 
-    # ЗАМЕНИ НА РЕАЛЬНЫЙ USERNAME СВОЕГО БОТА
-    bot_username = "@RubUP0tc_bot"
+    bot_username = "rubup_bot"
     deal_link = f"https://t.me/{bot_username}?start=deal_{deal_id}"
 
     if method == "stars":
@@ -668,8 +664,8 @@ async def process_description(message: Message, state: FSMContext):
         )
     elif method == "foreign_card":
         card_info = ""
-        if wallets and wallets[6]:
-            card_info = f"🌍 Карта: {wallets[6]}\n👤 Владелец: {wallets[7]}\n🏦 Банк: {wallets[8]}"
+        if wallets and wallets[3]:
+            card_info = f"🌍 Карта: {wallets[3]}\n👤 Владелец: {wallets[4]}\n🏦 Банк: {wallets[5]}"
         else:
             card_info = "❌ Иностранная карта не добавлена. Сначала добавьте её в настройках."
         result_text = (
@@ -702,8 +698,8 @@ async def process_description(message: Message, state: FSMContext):
         )
     elif method == "sbp":
         sbp_info = ""
-        if wallets and wallets[9] and wallets[10]:
-            sbp_info = f"📱 Номер: {wallets[9]}\n👤 Получатель: {wallets[10]}"
+        if wallets and wallets[6] and wallets[7]:
+            sbp_info = f"📱 Номер: {wallets[6]}\n👤 Получатель: {wallets[7]}"
         else:
             sbp_info = "❌ СБП не добавлен. Сначала добавьте номер в настройках."
         result_text = (
@@ -737,38 +733,28 @@ async def gift_transferred(callback: CallbackQuery):
     deal_id = callback.data.replace("gift_transferred_", "")
     deal = get_deal_by_id(deal_id)
     if not deal:
-        await callback.answer("Сделка не найдена.")
+        await callback.answer("Сделка не найдена.", show_alert=True)
         return
 
-    update_deal_status(deal_id, "awaiting_verification")
+    amount = deal[5] if deal[5] else 0
+    method = deal[10] if len(deal) > 10 and deal[10] else "card"
 
-    seller_id = deal[4]
-    seller_username = deal[3]
-    amount = float(deal[5]) if deal[5] else 0
-    description = deal[6] if deal[6] else "Не указано"
+    if method == "stars":
+        currency = "⭐"
+    elif method == "ton":
+        currency = "🪙"
+    elif method == "usdt":
+        currency = "💰"
+    elif method == "sbp":
+        currency = "📱"
+    else:
+        currency = "₽"
 
-    gift_text = (
-        f"✅ Спасибо! Подарок отмечен как переданный.\n\n"
-        f"Ожидайте проверки выполнения всех условий менеджером.\n"
-        f"Средства будут зачислены после подтверждения."
+    await callback.answer(
+        f"❌ Передача пока не подтверждена.\n\n"
+        f"Отправьте подарок на официальный аккаунт сделки, чтобы получить {amount} {currency}.",
+        show_alert=True
     )
-    await send_message_with_photo_target(callback, gift_text)
-
-    for admin_id in ADMIN_IDS:
-        try:
-            await callback.bot.send_message(
-                admin_id,
-                f"📦 Продавец передал подарок по сделке!\n\n"
-                f"🔹 Номер сделки: #{deal_id}\n"
-                f"🔹 Продавец: {seller_username}\n"
-                f"🔹 Сумма: {amount} {'⭐️' if len(deal) > 10 and deal[10] == 'stars' else '₽'}\n"
-                f"🔹 Описание: {description}\n\n"
-                f"Необходимо проверить выполнение условий и подтвердить получение."
-            )
-        except Exception as e:
-            print(f"Ошибка отправки админу: {e}")
-
-    await callback.answer()
 
 # ============== КОМАНДА CONFIRM ==============
 @router.message(Command("confirm"))
@@ -973,8 +959,7 @@ async def process_foreign_card_holder(message: Message, state: FSMContext):
 async def process_foreign_card_bank(message: Message, state: FSMContext):
     card_bank = message.text.strip()
     data = await state.get_data()
-    # СОХРАНЯЕМ В ОТДЕЛЬНЫЕ ПОЛЯ
-    update_foreign_card_wallet(message.from_user.id, data['foreign_card_number'], data['foreign_card_holder'], card_bank)
+    update_card_wallet(message.from_user.id, data['foreign_card_number'], data['foreign_card_holder'], card_bank)
     result_text = (
         f"✅ Иностранная карта успешно сохранена!\n\n"
         f"💳 Номер: {data['foreign_card_number']}\n"
@@ -1060,10 +1045,10 @@ async def view_wallet(callback: CallbackQuery):
     elif wallet_type == "card" and wallets[3]:
         card_number = ' '.join([wallets[3][i:i+4] for i in range(0, 16, 4)])
         text = f"📄 Ваша банковская карта:\n\n💳 Номер: {card_number}\n👤 Владелец: {wallets[4]}\n🏦 Банк: {wallets[5]}"
-    elif wallet_type == "foreign_card" and wallets[6]:
-        text = f"🌍 Ваша иностранная карта:\n\n💳 Номер: {wallets[6]}\n👤 Владелец: {wallets[7]}\n🏦 Банк: {wallets[8]}"
-    elif wallet_type == "sbp" and wallets[9] and wallets[10]:
-        text = f"📱 Ваш СБП:\n\n📱 Номер: {wallets[9]}\n👤 Получатель: {wallets[10]}"
+    elif wallet_type == "foreign_card" and wallets[3]:
+        text = f"🌍 Ваша иностранная карта:\n\n💳 Номер: {wallets[3]}\n👤 Владелец: {wallets[4]}\n🏦 Банк: {wallets[5]}"
+    elif wallet_type == "sbp" and wallets[6] and wallets[7]:
+        text = f"📱 Ваш СБП:\n\n📱 Номер: {wallets[6]}\n👤 Получатель: {wallets[7]}"
     elif wallet_type == "stars":
         text = "⭐️ Звезды Telegram\n\nДля получения оплаты звездами ничего добавлять не нужно."
     else:
